@@ -436,6 +436,17 @@ app.post("/admin/:eventSlug/:category/configure", async (req, res) => {
     res.json({ success: true, state });
   } catch (error) {
     console.error("Error:", error);
+    if (
+      error instanceof Error &&
+      [
+        "No participants provided",
+        "No jury accounts provided",
+        "No matches provided",
+        "Tournament not found",
+      ].includes(error.message)
+    ) {
+      return res.status(400).json({ error: error.message });
+    }
     res.status(500).json({ error: "Internal Server Error" });
   }
 });

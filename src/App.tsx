@@ -2019,13 +2019,13 @@ function AdminView({
         }),
       });
 
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        const data = await res.json();
         if (data.state) {
           onSave(data.state);
         }
       } else {
-        console.error("Configuration failed:", res.status);
+        console.error("Configuration failed:", res.status, data.error);
       }
     } catch (e) {
       console.error("Server error during configure:", e);
@@ -2613,9 +2613,7 @@ function AdminView({
                                 className="bg-black/50 border border-white/5 text-[9px] font-black italic uppercase p-1.5 outline-none"
                               >
                                 <option value="">ROUGE</option>
-                                {participants
-                                  .slice(0, getParticipantCountForSize(tournamentSize))
-                                  .map((p) => (
+                                {participants.map((p) => (
                                     <option key={p.id} value={p.id}>
                                       {p.name}
                                     </option>
@@ -2633,9 +2631,7 @@ function AdminView({
                                 className="bg-black/50 border border-white/5 text-[9px] font-black italic uppercase p-1.5 outline-none"
                               >
                                 <option value="">BLEU</option>
-                                {participants
-                                  .slice(0, getParticipantCountForSize(tournamentSize))
-                                  .map((p) => (
+                                {participants.map((p) => (
                                     <option key={p.id} value={p.id}>
                                       {p.name}
                                     </option>
@@ -2653,9 +2649,7 @@ function AdminView({
                                 className="bg-black/50 border border-green-500/30 text-[9px] font-black italic uppercase p-1.5 outline-none"
                               >
                                 <option value="">GREEN</option>
-                                {participants
-                                  .slice(0, getParticipantCountForSize(tournamentSize))
-                                  .map((p) => (
+                                {participants.map((p) => (
                                     <option key={p.id} value={p.id}>
                                       {p.name}
                                     </option>
