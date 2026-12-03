@@ -43,6 +43,18 @@ function createCriterion(): PreselectionCriterion {
   };
 }
 
+function shuffleItems<T>(items: T[]): T[] {
+  const shuffled = [...items];
+  for (let index = shuffled.length - 1; index > 0; index -= 1) {
+    const randomIndex = Math.floor(Math.random() * (index + 1));
+    [shuffled[index], shuffled[randomIndex]] = [
+      shuffled[randomIndex],
+      shuffled[index],
+    ];
+  }
+  return shuffled;
+}
+
 function buildScoreRows(
   tournaments: EventTournament[],
   juries: Array<{ id: string; username: string }>,
@@ -110,6 +122,28 @@ export function PreselectionAdmin() {
   const [preselectionIndex, setPreselectionIndex] = useState(0);
   const [scoreRows, setScoreRows] = useState<ScoreRow[]>([]);
   const eventDataRef = useRef<EventSummary>({ tournaments: [], juryAccounts: [] });
+  const scoreRowOrderRef = useRef<string[]>([]);
+
+  const orderScoreRows = (rows: ScoreRow[]) => {
+    const rowsByKey = new Map(
+      rows.map((row) => [`${row.category}::${row.participantId}`, row]),
+    );
+    const existingOrder = scoreRowOrderRef.current.filter((key) =>
+      rowsByKey.has(key),
+    );
+    const existingKeys = new Set(existingOrder);
+    const newKeys = shuffleItems(
+      [...rowsByKey.keys()].filter((key) => !existingKeys.has(key)),
+    );
+    const nextOrder = existingOrder.length
+      ? [...existingOrder, ...newKeys]
+      : shuffleItems([...rowsByKey.keys()]);
+
+    scoreRowOrderRef.current = nextOrder;
+    return nextOrder
+      .map((key) => rowsByKey.get(key))
+      .filter((row): row is ScoreRow => Boolean(row));
+  };
 
   useEffect(() => {
     eventDataRef.current = eventData;
@@ -121,6 +155,8 @@ export function PreselectionAdmin() {
         setLoading(false);
         return;
       }
+
+      scoreRowOrderRef.current = [];
 
       try {
         const [criteriaRes, eventRes, scoresRes] = await Promise.all([
@@ -153,7 +189,7 @@ export function PreselectionAdmin() {
         setEventData({ tournaments, juryAccounts: juries });
         const normalized = Array.isArray(loadedScores) ? loadedScores : [];
         setSavedScoresRaw(normalized);
-        setScoreRows(buildScoreRows(tournaments, juries, normalized));
+        setScoreRows(orderScoreRows(buildScoreRows(tournaments, juries, normalized)));
 
         // fetch preselection mode + index
         try {
@@ -186,7 +222,7 @@ export function PreselectionAdmin() {
         // Use eventDataRef to always get the latest data
         const tournaments = eventDataRef.current.tournaments || [];
         const juries = eventDataRef.current.juryAccounts || [];
-        setScoreRows(buildScoreRows(tournaments, juries, Array.isArray(loadedScores) ? loadedScores : []));
+        setScoreRows(orderScoreRows(buildScoreRows(tournaments, juries, Array.isArray(loadedScores) ? loadedScores : [])));
       } catch (e) {
         // ignore polling errors
       }
@@ -201,7 +237,7 @@ export function PreselectionAdmin() {
           fetch(`/api/preselection/${eventSlug}/scores-flat`).then((r) => r.ok && r.json()).then((j) => {
             const loaded = (j?.scores) || [];
             setSavedScoresRaw(Array.isArray(loaded) ? loaded : []);
-            setScoreRows(buildScoreRows(eventDataRef.current.tournaments, eventDataRef.current.juryAccounts, Array.isArray(loaded) ? loaded : []));
+            setScoreRows(orderScoreRows(buildScoreRows(eventDataRef.current.tournaments, eventDataRef.current.juryAccounts, Array.isArray(loaded) ? loaded : [])));
           }).catch(() => {});
         }
       };
@@ -214,7 +250,7 @@ export function PreselectionAdmin() {
           fetch(`/api/preselection/${eventSlug}/scores-flat`).then((r) => r.ok && r.json()).then((j) => {
             const loaded = (j?.scores) || [];
             setSavedScoresRaw(Array.isArray(loaded) ? loaded : []);
-            setScoreRows(buildScoreRows(eventDataRef.current.tournaments, eventDataRef.current.juryAccounts, Array.isArray(loaded) ? loaded : []));
+            setScoreRows(orderScoreRows(buildScoreRows(eventDataRef.current.tournaments, eventDataRef.current.juryAccounts, Array.isArray(loaded) ? loaded : [])));
           }).catch(() => {});
         }
       };
@@ -363,11 +399,11 @@ export function PreselectionAdmin() {
         const refreshedJson = refreshed.ok ? (await refreshed.json())?.scores || [] : [];
         const normalized = Array.isArray(refreshedJson) ? refreshedJson : [];
         setSavedScoresRaw(normalized);
-        setScoreRows(buildScoreRows(eventData.tournaments, eventData.juryAccounts, normalized));
+        setScoreRows(orderScoreRows(buildScoreRows(eventData.tournaments, eventData.juryAccounts, normalized)));
       } catch (e) {
         // fallback to what we have
         setSavedScoresRaw(scores);
-        setScoreRows(buildScoreRows(eventData.tournaments, eventData.juryAccounts, scores));
+        setScoreRows(orderScoreRows(buildScoreRows(eventData.tournaments, eventData.juryAccounts, scores)));
       }
     } catch (error) {
       console.error("Failed to save preselection scores", error);
@@ -495,7 +531,7 @@ export function PreselectionAdmin() {
       if (!res.ok) throw new Error("Failed to reset preselection");
 
       setSavedScoresRaw([]);
-      setScoreRows(buildScoreRows(eventData.tournaments, eventData.juryAccounts, []));
+      setScoreRows(orderScoreRows(buildScoreRows(eventData.tournaments, eventData.juryAccounts, [])));
       setPreselectionIndex(0);
       setPreselectionActive(false);
       setScoreSaved(false);
