@@ -1432,7 +1432,10 @@ function AdminView({
   const [participants, setParticipants] = useState<Participant[]>(() => {
     if (state.participants && state.participants.length > 0)
       return state.participants;
-    return DEFAULT_PARTICIPANTS;
+    return DEFAULT_PARTICIPANTS.slice(
+      0,
+      getParticipantCountForSize(state.tournamentSize || 16),
+    );
   });
   const [showResetConfirmation, setShowResetConfirmation] = useState(false);
 
@@ -1659,7 +1662,12 @@ function AdminView({
     if (state.participants && state.participants.length > 0) {
       setParticipants(state.participants);
     } else {
-      setParticipants(DEFAULT_PARTICIPANTS);
+      setParticipants(
+        DEFAULT_PARTICIPANTS.slice(
+          0,
+          getParticipantCountForSize(state.tournamentSize || 16),
+        ),
+      );
     }
   }, [state.currentCategory, category]); // Re-sync when tournament category or route category changes
 
@@ -1994,11 +2002,6 @@ function AdminView({
   };
 
   const configure = async () => {
-    const finalParticipants = participants.slice(
-      0,
-      getParticipantCountForSize(tournamentSize),
-    );
-
     try {
       const res = await fetch(buildAdminUrl("/configure"), {
         method: "POST",
@@ -2006,7 +2009,7 @@ function AdminView({
         body: JSON.stringify({
           competitionName,
           competitionLogo,
-          participants: finalParticipants,
+          participants,
           juryAccounts,
           matches,
           tournamentSize,
@@ -2330,7 +2333,7 @@ function AdminView({
           <div className="lg:col-span-4 space-y-8">
             <div className="bg-white/5 p-8 border border-white/10">
               <h3 className="text-[10px] font-black tracking-[0.2em] uppercase text-white/40 mb-6 flex items-center gap-2">
-                <Users size={14} /> 2. Participants ({getParticipantCountForSize(tournamentSize)})
+                <Users size={14} /> 2. Participants ({participants.length})
               </h3>
               {loadingCountries && (
                 <div className="flex gap-2 items-center text-[10px] uppercase font-black tracking-widest text-[#f59e0b] mb-4">
@@ -2339,9 +2342,7 @@ function AdminView({
                 </div>
               )}
               <div className="grid grid-cols-1 gap-4 max-h-[600px] overflow-y-auto pr-2 no-scrollbar">
-                {participants
-                  .slice(0, getParticipantCountForSize(tournamentSize))
-                  .map((p, i) => (
+                {participants.map((p, i) => (
                   <div
                     key={p.id}
                     className="p-4 bg-black/40 border border-white/5 hover:border-white/10 transition-all rounded-sm space-y-3 relative"
