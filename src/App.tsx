@@ -1437,6 +1437,7 @@ function AdminView({
       getParticipantCountForSize(state.tournamentSize || 16),
     );
   });
+  const participantSaveQueue = useRef<Promise<unknown>>(Promise.resolve());
   const [showResetConfirmation, setShowResetConfirmation] = useState(false);
 
   // Admin voting feature
@@ -2003,6 +2004,8 @@ function AdminView({
 
   const configure = async () => {
     try {
+      await participantSaveQueue.current;
+
       const res = await fetch(buildAdminUrl("/configure"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -2526,7 +2529,11 @@ function AdminView({
                       setParticipants(updatedParticipants);
                       
                       // Save to database immediately
-                      await saveParticipantsToServer(updatedParticipants);
+                      const savePromise = participantSaveQueue.current
+                        .catch(() => undefined)
+                        .then(() => saveParticipantsToServer(updatedParticipants));
+                      participantSaveQueue.current = savePromise;
+                      await savePromise;
                       
                       // small delay then focus last input if present
                       setTimeout(() => {

@@ -729,25 +729,25 @@ export async function updateParticipantsOnly(
     throw new Error("No participants provided");
   }
 
-  // Delete old participants and recreate them
-  await prisma.participant.deleteMany({
-    where: { tournamentId },
-  });
+  await prisma.$transaction(async (tx) => {
+    await tx.participant.deleteMany({
+      where: { tournamentId },
+    });
 
-  // Recreate participants while preserving their frontend IDs.
-  await prisma.participant.createMany({
-    data: participants.map((p) => ({
-      tournamentId,
-      id: p.id,
-      name: p.name,
-      photo: p.photo,
-      countryCode: p.countryCode || "",
-      countryName: p.countryName || "",
-      countryFlag: p.countryFlag || "",
-      countryCode2: p.countryCode2 || "",
-      countryName2: p.countryName2 || "",
-      countryFlag2: p.countryFlag2 || "",
-    })),
+    await tx.participant.createMany({
+      data: participants.map((p) => ({
+        tournamentId,
+        id: p.id,
+        name: p.name,
+        photo: p.photo,
+        countryCode: p.countryCode || "",
+        countryName: p.countryName || "",
+        countryFlag: p.countryFlag || "",
+        countryCode2: p.countryCode2 || "",
+        countryName2: p.countryName2 || "",
+        countryFlag2: p.countryFlag2 || "",
+      })),
+    });
   });
 
   return await getTournamentState(tournamentId);
