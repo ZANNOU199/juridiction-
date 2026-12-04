@@ -206,9 +206,26 @@ export function AdminHub() {
       case "wait":
         path = `/attente/${eventSlug}/${category}`;
         break;
-      case "ranking":
-        path = `/publicclassement/${eventSlug}/${category}`;
+      case "ranking": {
+        const answer = window.prompt(
+          "Combien de participants garder avant de barrer les suivants ?",
+          "8",
+        );
+        if (answer === null) {
+          setShareMenuOpen(null);
+          return;
+        }
+
+        const cutoff = Number(answer.trim());
+        if (!Number.isInteger(cutoff) || cutoff < 1) {
+          window.alert("Entrez un nombre entier supérieur ou égal à 1.");
+          setShareMenuOpen(null);
+          return;
+        }
+
+        path = `/publicclassement/${eventSlug}/${category}?cutoff=${cutoff}`;
         break;
+      }
     }
 
     const fullUrl = `${window.location.origin}${path}`;

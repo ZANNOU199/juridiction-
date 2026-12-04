@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 
 interface EventTournament {
   id: string;
@@ -23,6 +23,11 @@ interface RankingRow {
 
 export function PublicPreselectionRanking() {
   const { eventSlug, category: categoryFromRoute } = useParams<{ eventSlug: string; category?: string }>();
+  const [searchParams] = useSearchParams();
+  const requestedCutoff = Number(searchParams.get("cutoff"));
+  const cutoff = Number.isInteger(requestedCutoff) && requestedCutoff >= 1
+    ? requestedCutoff
+    : 8;
   const [eventData, setEventData] = useState<EventSummary>({ tournaments: [] });
   const [scores, setScores] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -165,12 +170,12 @@ export function PublicPreselectionRanking() {
                           ? "bg-orange-700/15"
                           : "bg-white/5 hover:bg-white/10"
                       } ${
-                        index === 8 ? "border-t-4 border-red-500" : "border-b border-white/10"
+                        index === cutoff ? "border-t-4 border-red-500" : "border-b border-white/10"
                       } transition-colors ${
-                        index >= 8 ? "opacity-60" : ""
+                        index >= cutoff ? "opacity-60" : ""
                       }`}
                       style={{
-                        borderLeft: index < 8 ? "6px solid rgb(239, 68, 68)" : "4px solid transparent",
+                        borderLeft: index < cutoff ? "6px solid rgb(239, 68, 68)" : "4px solid transparent",
                       }}
                     >
                       <td className="px-4 py-2">
@@ -178,7 +183,7 @@ export function PublicPreselectionRanking() {
                           <span className={`font-black text-4xl text-red-300`}>{index + 1}</span>
                         </div>
                       </td>
-                      <td className={`px-4 py-2 font-semibold text-white text-3xl ${index >= 8 ? "line-through" : ""}`}>{row.participantName}</td>
+                      <td className={`px-4 py-2 font-semibold text-white text-3xl ${index >= cutoff ? "line-through" : ""}`}>{row.participantName}</td>
                       <td className={`px-4 py-2 font-black text-right text-red-300 text-3xl`}>{row.totalScore}</td>
                     </tr>
                   ))}
