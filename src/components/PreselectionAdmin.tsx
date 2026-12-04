@@ -541,11 +541,9 @@ export function PreselectionAdmin() {
       const orderedParticipants = tournament
         ? getParticipantsInListOrder(tournament)
         : [];
-      const currentParticipant = participants[preselectionIndex];
-      const currentOrderIndex = orderedParticipants.findIndex(
-        (participant) => participant.id === currentParticipant?.id,
+      const nextParticipant = orderedParticipants.find(
+        (participant) => !passedParticipants.has(participant.id),
       );
-      const nextParticipant = orderedParticipants[currentOrderIndex + 1];
       const nextIndex = participants.findIndex(
         (participant) => participant.id === nextParticipant?.id,
       );
