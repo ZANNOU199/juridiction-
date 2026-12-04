@@ -128,9 +128,24 @@ export function PreselectionAdmin() {
     const rowsByKey = new Map(
       rows.map((row) => [`${row.category}::${row.participantId}`, row]),
     );
-    const existingOrder = scoreRowOrderRef.current.filter((key) =>
-      rowsByKey.has(key),
-    );
+    let previousOrder = scoreRowOrderRef.current;
+    if (previousOrder.length === 0 && eventSlug) {
+      try {
+        const storedOrder = window.localStorage.getItem(
+          `preselection-order:${eventSlug}`,
+        );
+        const parsedOrder: unknown = storedOrder ? JSON.parse(storedOrder) : [];
+        if (Array.isArray(parsedOrder)) {
+          previousOrder = parsedOrder.filter(
+            (key): key is string => typeof key === "string",
+          );
+        }
+      } catch {
+        previousOrder = [];
+      }
+    }
+
+    const existingOrder = previousOrder.filter((key) => rowsByKey.has(key));
     const existingKeys = new Set(existingOrder);
     const newKeys = shuffleItems(
       [...rowsByKey.keys()].filter((key) => !existingKeys.has(key)),
@@ -140,9 +155,54 @@ export function PreselectionAdmin() {
       : shuffleItems([...rowsByKey.keys()]);
 
     scoreRowOrderRef.current = nextOrder;
+    if (eventSlug) {
+      try {
+        window.localStorage.setItem(
+          `preselection-order:${eventSlug}`,
+          JSON.stringify(nextOrder),
+        );
+      } catch {
+        // Keep the in-memory order if browser storage is unavailable.
+      }
+    }
     return nextOrder
       .map((key) => rowsByKey.get(key))
       .filter((row): row is ScoreRow => Boolean(row));
+  };
+
+  const setCurrentParticipantIndex = async (index: number) => {
+    setPreselectionIndex(index);
+    if (!eventSlug) return;
+
+    try {
+      const res = await fetch(`/api/preselection/${eventSlug}/current`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ index }),
+      });
+      if (res.ok) {
+        const json = await res.json();
+        setPreselectionIndex(Number(json.currentIndex ?? index));
+      }
+    } catch (error) {
+      console.error("Failed to update current preselection participant", error);
+    }
+  };
+
+  const getParticipantsInListOrder = (tournament: EventTournament) => {
+    const participantsById = new Map(
+      (tournament.participants || []).map((participant) => [
+        participant.id,
+        participant,
+      ]),
+    );
+
+    return scoreRowOrderRef.current
+      .filter((key) => key.startsWith(`${tournament.category}::`))
+      .map((key) => participantsById.get(key.slice(tournament.category.length + 2)))
+      .filter((participant): participant is { id: string; name: string } =>
+        Boolean(participant),
+      );
   };
 
   useEffect(() => {
@@ -189,7 +249,10 @@ export function PreselectionAdmin() {
         setEventData({ tournaments, juryAccounts: juries });
         const normalized = Array.isArray(loadedScores) ? loadedScores : [];
         setSavedScoresRaw(normalized);
-        setScoreRows(orderScoreRows(buildScoreRows(tournaments, juries, normalized)));
+        const orderedRows = orderScoreRows(
+          buildScoreRows(tournaments, juries, normalized),
+        );
+        setScoreRows(orderedRows);
 
         // fetch preselection mode + index
         try {
@@ -197,7 +260,21 @@ export function PreselectionAdmin() {
           if (modeRes.ok) {
             const modeJson = await modeRes.json();
             setPreselectionActive(Boolean(modeJson.active));
-            setPreselectionIndex(Number(modeJson.currentIndex || 0));
+            const currentIndex = Number(modeJson.currentIndex ?? 0);
+            const firstParticipantId = orderedRows[0]?.participantId;
+            const firstParticipantIndex = tournaments[0]?.participants?.findIndex(
+              (participant) => participant.id === firstParticipantId,
+            ) ?? -1;
+
+            if (
+              currentIndex === 0 &&
+              normalized.length === 0 &&
+              firstParticipantIndex >= 0
+            ) {
+              await setCurrentParticipantIndex(firstParticipantIndex);
+            } else {
+              setPreselectionIndex(currentIndex);
+            }
           }
         } catch (e) {
           // ignore
@@ -459,16 +536,20 @@ export function PreselectionAdmin() {
   const advanceToNext = async () => {
     if (!eventSlug) return;
     try {
-      const nextIndex = preselectionIndex + 1;
-      const res = await fetch(`/api/preselection/${eventSlug}/current`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ index: nextIndex }),
-      });
-      if (res.ok) {
-        const json = await res.json();
-        setPreselectionIndex(Number(json.currentIndex || nextIndex));
-      }
+      const tournament = eventData.tournaments[0];
+      const participants = tournament?.participants || [];
+      const orderedParticipants = tournament
+        ? getParticipantsInListOrder(tournament)
+        : [];
+      const currentParticipant = participants[preselectionIndex];
+      const currentOrderIndex = orderedParticipants.findIndex(
+        (participant) => participant.id === currentParticipant?.id,
+      );
+      const nextParticipant = orderedParticipants[currentOrderIndex + 1];
+      const nextIndex = participants.findIndex(
+        (participant) => participant.id === nextParticipant?.id,
+      );
+      if (nextIndex >= 0) await setCurrentParticipantIndex(nextIndex);
     } catch (e) {
       console.error(e);
     }
@@ -532,7 +613,14 @@ export function PreselectionAdmin() {
 
       setSavedScoresRaw([]);
       setScoreRows(orderScoreRows(buildScoreRows(eventData.tournaments, eventData.juryAccounts, [])));
-      setPreselectionIndex(0);
+      const firstTournament = eventData.tournaments[0];
+      const firstParticipant = firstTournament
+        ? getParticipantsInListOrder(firstTournament)[0]
+        : undefined;
+      const firstParticipantIndex = firstTournament?.participants?.findIndex(
+        (participant) => participant.id === firstParticipant?.id,
+      ) ?? 0;
+      await setCurrentParticipantIndex(firstParticipantIndex);
       setPreselectionActive(false);
       setScoreSaved(false);
       setSaved(false);
@@ -611,6 +699,17 @@ export function PreselectionAdmin() {
       return sum + (Number.isFinite(parsed) && parsed > 0 ? parsed : 10);
     }, 0);
   }, [criteria]);
+
+  const currentListPosition = useMemo(() => {
+    const tournament = eventData.tournaments[0];
+    const currentParticipant = tournament?.participants?.[preselectionIndex];
+    if (!tournament || !currentParticipant) return preselectionIndex + 1;
+
+    const position = getParticipantsInListOrder(tournament).findIndex(
+      (participant) => participant.id === currentParticipant.id,
+    );
+    return position >= 0 ? position + 1 : preselectionIndex + 1;
+  }, [eventData.tournaments, preselectionIndex, scoreRows]);
 
   const rankedRows = useMemo(() => {
     return [...scoreRows]
@@ -756,7 +855,7 @@ export function PreselectionAdmin() {
                   </div>
                   <div className="flex items-center gap-2">
                     <label className="text-sm text-white/60">Index</label>
-                    <div className="px-3 py-2 bg-white/5 text-white/80">{preselectionIndex + 1}</div>
+                    <div className="px-3 py-2 bg-white/5 text-white/80">{currentListPosition}</div>
                   </div>
                   <button onClick={resetPreselection} className="px-3 py-2 font-bold uppercase bg-red-600/30 hover:bg-red-600/40 border border-red-500/30 text-red-200">
                     Réinitialiser les présélections
