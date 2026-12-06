@@ -197,11 +197,21 @@ export function PreselectionAdmin() {
         row,
       ]),
     );
-    setScoreRows(
-      nextOrder
-        .map((key) => rowsByKey.get(key))
-        .filter((row): row is ScoreRow => Boolean(row)),
+    const reorderedRows = nextOrder
+      .map((key) => rowsByKey.get(key))
+      .filter((row): row is ScoreRow => Boolean(row));
+    setScoreRows(reorderedRows);
+
+    const firstRow = reorderedRows[0];
+    const firstTournament = eventData.tournaments.find(
+      (tournament) => tournament.category === firstRow?.category,
     );
+    const firstParticipantIndex = firstTournament?.participants?.findIndex(
+      (participant) => participant.id === firstRow?.participantId,
+    ) ?? -1;
+    if (firstParticipantIndex >= 0) {
+      void setCurrentParticipantIndex(firstParticipantIndex);
+    }
   };
 
   const setCurrentParticipantIndex = async (index: number) => {
