@@ -170,6 +170,40 @@ export function PreselectionAdmin() {
       .filter((row): row is ScoreRow => Boolean(row));
   };
 
+  const randomizeScoreRows = () => {
+    const currentOrder = scoreRowOrderRef.current;
+    if (currentOrder.length < 2) return;
+
+    let nextOrder = shuffleItems(currentOrder);
+    if (nextOrder.every((key, index) => key === currentOrder[index])) {
+      nextOrder = [...nextOrder.slice(1), nextOrder[0]];
+    }
+
+    scoreRowOrderRef.current = nextOrder;
+    if (eventSlug) {
+      try {
+        window.localStorage.setItem(
+          `preselection-order:${eventSlug}`,
+          JSON.stringify(nextOrder),
+        );
+      } catch {
+        // Keep the in-memory order if browser storage is unavailable.
+      }
+    }
+
+    const rowsByKey = new Map(
+      scoreRows.map((row) => [
+        `${row.category}::${row.participantId}`,
+        row,
+      ]),
+    );
+    setScoreRows(
+      nextOrder
+        .map((key) => rowsByKey.get(key))
+        .filter((row): row is ScoreRow => Boolean(row)),
+    );
+  };
+
   const setCurrentParticipantIndex = async (index: number) => {
     setPreselectionIndex(index);
     if (!eventSlug) return;
@@ -970,6 +1004,16 @@ export function PreselectionAdmin() {
                 </table>
               </div>
             )}
+            <div className="pt-4 border-t border-white/10 flex justify-end">
+              <button
+                type="button"
+                onClick={randomizeScoreRows}
+                disabled={scoreRows.length < 2}
+                className="px-4 py-2 font-bold uppercase bg-white/10 hover:bg-white/20 border border-white/15 text-white disabled:opacity-40"
+              >
+                Random
+              </button>
+            </div>
           </div>
         </div>
       </div>
